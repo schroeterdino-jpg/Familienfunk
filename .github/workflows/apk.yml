@@ -1,0 +1,46 @@
+name: APK bauen
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  bauen:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 17
+
+      - uses: gradle/actions/setup-gradle@v4
+
+      - name: Prüfen
+        run: ./gradlew testDebugUnitTest --console=plain
+
+      - name: APK bauen
+        run: ./gradlew assembleRelease --console=plain
+
+      - name: APK umbenennen
+        run: cp app/build/outputs/apk/release/app-release.apk Familienfunk.apk
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Familienfunk
+          path: Familienfunk.apk
+
+      - name: Als Version veröffentlichen
+        if: github.event_name != 'pull_request'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release create "v1.${{ github.run_number }}" Familienfunk.apk \
+            --title "Familienfunk 1.${{ github.run_number }}" \
+            --notes "Stand ${{ github.sha }}" --latest
