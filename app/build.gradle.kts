@@ -57,6 +57,10 @@ dependencies {
     implementation("androidx.compose.foundation:foundation")
     implementation("androidx.compose.material3:material3")
     implementation("androidx.exifinterface:exifinterface:1.3.7")
+    val kamera = "1.4.0"
+    implementation("androidx.camera:camera-camera2:$kamera")
+    implementation("androidx.camera:camera-lifecycle:$kamera")
+    implementation("androidx.camera:camera-view:$kamera")
     testImplementation("junit:junit:4.13.2")
     testImplementation("org.json:json:20240303")
 }

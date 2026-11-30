@@ -36,6 +36,9 @@ object Klang {
         "tusch" -> tusch()
         "klingel" -> klingel()
         "piep" -> piep()
+        "wusch" -> wusch()
+        "pling" -> pling()
+        "anruf" -> anrufTon()
         else -> ShortArray(0)
     }
 
@@ -60,6 +63,42 @@ object Klang {
     }
 
     fun spiele(schluessel: String, alarm: Boolean = false) = spiele(erzeuge(schluessel), alarm)
+
+    /** Kurzes „Wusch“ beim Abschicken */
+    private fun wusch(): ShortArray {
+        val f = leer(0.28)
+        val r = Random(11)
+        var tief = 0f
+        for (i in f.indices) {
+            val t = i / f.size.toFloat()
+            val a = 0.05f + 0.6f * t // Filter öffnet sich: rauscht nach oben
+            tief += a * ((r.nextFloat() * 2 - 1) - tief)
+            f[i] = tief * sin(PI * t).toFloat()
+        }
+        return fertig(f, 0.35f)
+    }
+
+    /** Leises „Pling“, wenn die Nachricht angekommen ist */
+    private fun pling(): ShortArray {
+        val f = leer(0.3)
+        for (i in f.indices) {
+            val t = i.toDouble() / RATE
+            f[i] = (sin(2 * PI * 1568 * t) + 0.3 * sin(2 * PI * 3136 * t)).toFloat() * exp(-t * 14).toFloat()
+        }
+        return fertig(f, 0.3f)
+    }
+
+    /** Klingelton für den Videoanruf (ein Durchgang, wird wiederholt) */
+    private fun anrufTon(): ShortArray {
+        val f = leer(1.2)
+        for (i in f.indices) {
+            val t = i.toDouble() / RATE
+            val an = (t < 0.4) || (t in 0.5..0.9)
+            if (an) f[i] = (sin(2 * PI * 880 * t) * 0.6 + sin(2 * PI * 1320 * t) * 0.4).toFloat() *
+                (if ((t * 20).toInt() % 2 == 0) 1f else 0.6f)
+        }
+        return fertig(f, 0.8f)
+    }
 
     // ---------- Bausteine ----------
 

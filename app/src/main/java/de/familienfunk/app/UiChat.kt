@@ -43,7 +43,7 @@ import androidx.core.content.ContextCompat
 import androidx.core.content.FileProvider
 import java.io.File
 
-private enum class Fach { KEINS, EMOJI, GERAEUSCHE, REGEN }
+private enum class Fach { KEINS, MENUE, EMOJI, GERAEUSCHE, REGEN }
 
 @Composable
 fun ChatBildschirm(chat: String, zurueck: () -> Unit, funken: () -> Unit, kritzeln: (String) -> Unit) {
@@ -71,6 +71,13 @@ fun ChatBildschirm(chat: String, zurueck: () -> Unit, funken: () -> Unit, kritze
     var reagierenAuf by remember { mutableStateOf<Nachricht?>(null) }
     var fotoDatei by remember { mutableStateOf<File?>(null) }
     var nimmtAuf by remember { mutableStateOf(false) }
+    var meldung by remember { mutableStateOf<String?>(null) }
+    LaunchedEffect(meldung) { if (meldung != null) { kotlinx.coroutines.delay(3000); meldung = null } }
+    fun anrufRechteOk() = listOf(Manifest.permission.CAMERA, Manifest.permission.RECORD_AUDIO)
+        .all { ContextCompat.checkSelfPermission(ctx, it) == PackageManager.PERMISSION_GRANTED }
+    val anrufRechte = rememberLauncherForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) {
+        if (anrufRechteOk() && Anruf.anrufen(chat)) ctx.startActivity(android.content.Intent(ctx, AnrufActivity::class.java))
+    }
     var spielt by remember { mutableStateOf<String?>(null) }
     val spieler = remember { mutableStateOf<MediaPlayer?>(null) }
     DisposableEffect(Unit) { onDispose { spieler.value?.release() } }
@@ -94,6 +101,12 @@ fun ChatBildschirm(chat: String, zurueck: () -> Unit, funken: () -> Unit, kritze
         val f = fotoDatei
         if (ok && f != null && f.length() > 0) Zentrale.sendeFoto(chat, f)
     }
+    fun fotoMachen() {
+        val f = neueKameraDatei()
+        fotoDatei = f
+        kamera.launch(FileProvider.getUriForFile(ctx, "de.familienfunk.app.files", f))
+    }
+    val kameraRecht = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { if (it) fotoMachen() }
     val galerie = rememberLauncherForActivityResult(ActivityResultContracts.PickVisualMedia()) { uri ->
         if (uri != null) {
             val f = neueKameraDatei()
@@ -137,8 +150,14 @@ fun ChatBildschirm(chat: String, zurueck: () -> Unit, funken: () -> Unit, kritze
                 }
                 Text(status, color = if (status.contains("warten")) Grau else Gruen, fontSize = 12.sp)
             }
-            KnopfRund("Funk", onClick = funken, hell = true)
+            if (chat != FAMILIE) KopfKnopf("📹") {
+                if (!anrufRechteOk()) anrufRechte.launch(arrayOf(Manifest.permission.CAMERA, Manifest.permission.RECORD_AUDIO))
+                else if (Anruf.anrufen(chat)) ctx.startActivity(android.content.Intent(ctx, AnrufActivity::class.java))
+                else meldung = if (Anruf.stand.value != null) "Es läuft schon ein Anruf" else "${p?.name ?: "Die Person"} ist gerade nicht im WLAN"
+            }
+            KopfKnopf("📻", onClick = funken)
         }
+        meldung?.let { Text(it, color = Gelb, fontSize = 13.sp, modifier = Modifier.padding(horizontal = 16.dp)) }
         HorizontalDivider(color = Flaeche)
 
         LazyColumn(
@@ -195,40 +214,55 @@ fun ChatBildschirm(chat: String, zurueck: () -> Unit, funken: () -> Unit, kritze
                     KnopfRund("${r.zeichen.first()} ${r.name}", onClick = { Zentrale.regen(chat, r.schluessel); fach = Fach.KEINS })
                 }
             }
+            Fach.MENUE -> Column(
+                Modifier.padding(horizontal = 12.dp, vertical = 6.dp).fillMaxWidth()
+                    .clip(RoundedCornerShape(16.dp)).background(Color(0xFF1A1D21)).padding(8.dp),
+                verticalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                val eintraege = listOf<Triple<String, String, () -> Unit>>(
+                    Triple("😜", "Riesen-Emoji") { fach = Fach.EMOJI },
+                    Triple("🎉", "Regen") { fach = Fach.REGEN },
+                    Triple("📯", "Geräusche") { fach = Fach.GERAEUSCHE },
+                    Triple("👉", "Stupsen") { Zentrale.sendeEffekt(chat, "stups", ""); fach = Fach.KEINS },
+                    Triple("🖍", "Kritzeln") {
+                        fach = Fach.KEINS
+                        kritzelGalerie.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly))
+                    },
+                    Triple("🖼", "Galerie") {
+                        fach = Fach.KEINS
+                        galerie.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly))
+                    },
+                )
+                eintraege.chunked(2).forEach { reihe ->
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        reihe.forEach { (zeichen, name, tun) ->
+                            Row(
+                                Modifier.weight(1f).height(50.dp).clip(RoundedCornerShape(12.dp)).background(Flaeche)
+                                    .clickable(onClick = tun).padding(horizontal = 12.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                            ) {
+                                Text(zeichen, fontSize = 22.sp)
+                                Spacer(Modifier.width(10.dp))
+                                Text(name, fontSize = 14.sp, color = Weiss)
+                            }
+                        }
+                    }
+                }
+            }
             Fach.KEINS -> {}
         }
 
-        Row(
-            Modifier.horizontalScroll(rememberScrollState()).padding(horizontal = 12.dp, vertical = 6.dp),
-            horizontalArrangement = Arrangement.spacedBy(6.dp),
-        ) {
-            KnopfRund("Stupsen", onClick = { Zentrale.sendeEffekt(chat, "stups", "") })
-            KnopfRund(
-                "Emoji", onClick = { fach = if (fach == Fach.EMOJI) Fach.KEINS else Fach.EMOJI },
-                hintergrund = if (fach == Fach.EMOJI) OrangeDunkel else null,
-            )
-            KnopfRund(
-                "Regen", onClick = { fach = if (fach == Fach.REGEN) Fach.KEINS else Fach.REGEN },
-                hintergrund = Color(0xFF2A1A24), schrift = Pink,
-            )
-            KnopfRund(
-                "Geräusche", onClick = { fach = if (fach == Fach.GERAEUSCHE) Fach.KEINS else Fach.GERAEUSCHE },
-                hintergrund = Color(0xFF2A2410), schrift = Gelb,
-            )
-            KnopfRund("Kritzeln", onClick = {
-                kritzelGalerie.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly))
-            })
-            KnopfRund("Galerie", onClick = {
-                galerie.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly))
-            })
-        }
-
-        Row(Modifier.padding(start = 12.dp, end = 12.dp, bottom = 12.dp), verticalAlignment = Alignment.CenterVertically) {
+        Row(Modifier.padding(start = 12.dp, end = 12.dp, top = 6.dp, bottom = 12.dp), verticalAlignment = Alignment.CenterVertically) {
+            Box(
+                Modifier.size(48.dp).clip(CircleShape).background(if (fach != Fach.KEINS) Orange else Flaeche)
+                    .clickable { fach = if (fach == Fach.KEINS) Fach.MENUE else Fach.KEINS },
+                contentAlignment = Alignment.Center,
+            ) { Text(if (fach != Fach.KEINS) "✕" else "+", fontSize = 24.sp, color = if (fach != Fach.KEINS) Grund else Weiss) }
+            Spacer(Modifier.width(8.dp))
             Box(
                 Modifier.size(48.dp).clip(CircleShape).background(Flaeche).clickable {
-                    val f = neueKameraDatei()
-                    fotoDatei = f
-                    kamera.launch(FileProvider.getUriForFile(ctx, "de.familienfunk.app.files", f))
+                    if (ContextCompat.checkSelfPermission(ctx, Manifest.permission.CAMERA) == PackageManager.PERMISSION_GRANTED) fotoMachen()
+                    else kameraRecht.launch(Manifest.permission.CAMERA)
                 },
                 contentAlignment = Alignment.Center,
             ) { Text("📷", fontSize = 22.sp) }
@@ -406,4 +440,12 @@ fun Blase(
         }
         Text(uhrzeit(n.zeit) + status, color = Grau, fontSize = 11.sp, modifier = Modifier.padding(horizontal = 4.dp))
     }
+}
+
+@Composable
+private fun KopfKnopf(zeichen: String, onClick: () -> Unit) {
+    Box(
+        Modifier.size(46.dp).clip(CircleShape).background(Flaeche).clickable(onClick = onClick),
+        contentAlignment = Alignment.Center,
+    ) { Text(zeichen, fontSize = 22.sp) }
 }

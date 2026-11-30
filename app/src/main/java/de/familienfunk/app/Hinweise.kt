@@ -21,6 +21,8 @@ object Hinweise {
     private const val KANAL_BEREIT = "bereit"
     private const val KANAL_NACHRICHT = "nachrichten"
     private const val KANAL_FUNK = "funk"
+    private const val KANAL_ANRUF = "anruf"
+    private const val ID_ANRUF = 4
     const val ID_BEREIT = 1
     private const val ID_FUNK = 2
 
@@ -36,6 +38,10 @@ object Hinweise {
         nm.createNotificationChannel(
             NotificationChannel(KANAL_FUNK, "Funk", NotificationManager.IMPORTANCE_HIGH)
                 .apply { setSound(null, null) }, // der Funk selbst ist der Ton
+        )
+        nm.createNotificationChannel(
+            NotificationChannel(KANAL_ANRUF, "Videoanrufe", NotificationManager.IMPORTANCE_HIGH)
+                .apply { setSound(null, null) }, // die App klingelt selbst
         )
     }
 
@@ -127,6 +133,38 @@ object Hinweise {
         NotificationManagerCompat.from(c).notify(3, b.build())
     }
 
+    /** Eingehender Videoanruf – erscheint auch auf dem Sperrbildschirm */
+    @android.annotation.SuppressLint("MissingPermission")
+    fun anruf(c: Context, name: String) {
+        if (!darf(c)) return
+        val oeffnen = PendingIntent.getActivity(
+            c, 77, Intent(c, AnrufActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK),
+            PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
+        )
+        val ablehnen = PendingIntent.getBroadcast(
+            c, 78, Intent(c, AnrufAblehnen::class.java),
+            PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
+        )
+        val b = NotificationCompat.Builder(c, KANAL_ANRUF)
+            .setSmallIcon(R.drawable.ic_notif)
+            .setContentTitle("$name ruft an")
+            .setContentText("Videoanruf über Familienfunk")
+            .setPriority(NotificationCompat.PRIORITY_MAX)
+            .setCategory(NotificationCompat.CATEGORY_CALL)
+            .setVisibility(NotificationCompat.VISIBILITY_PUBLIC)
+            .setOngoing(true)
+            .setTimeoutAfter(35_000)
+            .setContentIntent(oeffnen)
+            .setFullScreenIntent(oeffnen, true)
+            .addAction(0, "Ablehnen", ablehnen)
+            .addAction(0, "Annehmen", oeffnen)
+        NotificationManagerCompat.from(c).notify(ID_ANRUF, b.build())
+    }
+
+    fun anrufWeg(c: Context) {
+        NotificationManagerCompat.from(c).cancel(ID_ANRUF)
+    }
+
     fun ruetteln(c: Context, stark: Boolean) {
         try {
             val v = if (Build.VERSION.SDK_INT >= 31)
@@ -135,5 +173,12 @@ object Hinweise {
             val muster = if (stark) longArrayOf(0, 120, 80, 120, 80, 300) else longArrayOf(0, 60, 60, 60)
             v.vibrate(VibrationEffect.createWaveform(muster, -1))
         } catch (_: Exception) {}
+    }
+}
+
+/** „Ablehnen“-Knopf in der Anruf-Benachrichtigung */
+class AnrufAblehnen : android.content.BroadcastReceiver() {
+    override fun onReceive(c: Context, i: Intent) {
+        Anruf.auflegen()
     }
 }

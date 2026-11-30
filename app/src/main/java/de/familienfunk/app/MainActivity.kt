@@ -37,3 +37,16 @@ class FunkActivity : ComponentActivity() {
         setContent { Thema { FunkBildschirm(zurueck = { finish() }) } }
     }
 }
+
+/** Videoanruf – erscheint auch über dem Sperrbildschirm */
+class AnrufActivity : ComponentActivity() {
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
+        if (Build.VERSION.SDK_INT >= 27) {
+            setShowWhenLocked(true)
+            setTurnScreenOn(true)
+        }
+        window.addFlags(android.view.WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+        setContent { Thema { AnrufBildschirm(fertig = { finish() }) } }
+    }
+}

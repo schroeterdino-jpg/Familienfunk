@@ -39,6 +39,7 @@ fun FunkBildschirm(zurueck: () -> Unit) {
     val piep by Zentrale.piep.collectAsState()
     takt(2000)
     val daheim = personen.values.filter { it.daheim() }
+    var stimmenOffen by remember { mutableStateOf(false) }
     var spricht by remember { mutableStateOf<Boolean?>(null) } // null = still, false = Funk, true = Durchsage
     var mikroOk by remember {
         mutableStateOf(ContextCompat.checkSelfPermission(ctx, Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED)
@@ -114,17 +115,19 @@ fun FunkBildschirm(zurueck: () -> Unit) {
             }
         }
 
-        // Stimmen
-        Text("Stimme", color = Grau, fontSize = 12.sp, modifier = Modifier.fillMaxWidth())
-        Spacer(Modifier.height(6.dp))
-        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+        // Stimmen – klappen erst beim Antippen auf
+        KnopfRund(
+            "${stimmeEmoji} Stimme: ${stimmeName(stimme)} ${if (stimmenOffen) "▲" else "▼"}",
+            onClick = { stimmenOffen = !stimmenOffen }, modifier = Modifier.fillMaxWidth(),
+        )
+        if (stimmenOffen) Row(Modifier.fillMaxWidth().padding(top = 8.dp), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
             STIMMEN.forEach { s ->
                 val an = s.schluessel == stimme
                 Column(
                     Modifier.weight(1f).height(62.dp).clip(RoundedCornerShape(14.dp))
                         .background(if (an) OrangeDunkel else Flaeche)
                         .border(if (an) 2.dp else 0.dp, if (an) Orange else Color.Transparent, RoundedCornerShape(14.dp))
-                        .clickable { Zentrale.setzeStimme(s.schluessel) },
+                        .clickable { Zentrale.setzeStimme(s.schluessel); stimmenOffen = false },
                     horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center,
                 ) {
                     Text(s.emoji, fontSize = 22.sp)

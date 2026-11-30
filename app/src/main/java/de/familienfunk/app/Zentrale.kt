@@ -190,6 +190,23 @@ object Zentrale {
     fun personZurKennung(kennung: String): Person? =
         _personen.value.values.firstOrNull { it.id.take(8) == kennung }
 
+    /** Person samt Chat löschen (z. B. doppelt nach Neuinstallation). Ist sie wieder da, taucht sie neu auf. */
+    fun entfernePerson(id: String) {
+        synchronized(sperre) {
+            _personen.value = _personen.value - id
+            _chats.value = _chats.value - id
+            wartet.values.forEach { it.remove(id) }
+            wartet.entries.removeAll { it.value.isEmpty() }
+        }
+        _ungelesen.value = _ungelesen.value - id
+        bilder.value = bilder.value - id
+        speicherePersonen(); speichereWartende(); speichereBilderStand()
+        speicher.execute {
+            File(File(ordner, "chats"), "$id.json").delete()
+            bildDatei(id).delete()
+        }
+    }
+
     fun daheim(): List<Person> = _personen.value.values.filter { it.daheim() }
 
     private fun empfaengerDaheim(chat: String): List<Person> =
@@ -238,6 +255,7 @@ object Zentrale {
             if (empfaenger.isNotEmpty()) wartet[n.id] = empfaenger
         }
         fuegeHinzu(n)
+        Klang.spiele("wusch")
         speichereWartende()
         empfaenger.forEach { pid -> if (person(pid)?.daheim() == true) zustellenAn(pid) }
     }
@@ -261,7 +279,10 @@ object Zentrale {
                     wartet[id]?.remove(personId)
                     if (wartet[id]?.isEmpty() == true) { wartet.remove(id); fertig = true }
                 }
-                if (fertig) aendere(n.chat, n.id) { it.copy(zugestellt = true) }
+                if (fertig) {
+                    aendere(n.chat, n.id) { it.copy(zugestellt = true) }
+                    if (System.currentTimeMillis() - n.zeit < 60_000) Klang.spiele("pling")
+                }
                 speichereWartende()
             }
         }
@@ -352,11 +373,12 @@ object Zentrale {
                 info(FAMILIE, "${e.vonName} hat geklingelt: Komm mal runter!")
             }
             "bildbitte" -> schickeMeinBildAn(e.von)
+            "anruf" -> Anruf.ereignis(e)
         }
     }
 
     /** Hinweiszeile im Chat, nur auf diesem Handy */
-    private fun info(chat: String, text: String) {
+    fun info(chat: String, text: String) {
         fuegeHinzu(
             Nachricht(neueId(), chat, meineId, "", "info", text, System.currentTimeMillis(), meine = false),
         )

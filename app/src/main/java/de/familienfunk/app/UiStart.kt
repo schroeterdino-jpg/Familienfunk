@@ -10,7 +10,10 @@ import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
+import androidx.compose.foundation.combinedClickable
+import androidx.compose.ui.window.Dialog
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
@@ -95,6 +98,7 @@ fun FunkApp(ziel: MutableState<String?>) {
 
 // ---------------- Start ----------------
 
+@OptIn(ExperimentalFoundationApi::class)
 @Composable
 fun StartBildschirm(oeffne: (String) -> Unit, funken: () -> Unit, profil: () -> Unit) {
     val ctx = LocalContext.current
@@ -110,6 +114,8 @@ fun StartBildschirm(oeffne: (String) -> Unit, funken: () -> Unit, profil: () -> 
     val akkuOk = remember(tick) { akkuFrei(ctx) }
     val jetzt = remember(tick) { System.currentTimeMillis() }
     var meldung by remember { mutableStateOf<String?>(null) }
+    var launeWahl by remember { mutableStateOf(false) }
+    var entfernen by remember { mutableStateOf<Person?>(null) }
     LaunchedEffect(meldung) { if (meldung != null) { delay(2500); meldung = null } }
 
     Column(Modifier.fillMaxSize().systemBarsPadding()) {
@@ -118,14 +124,14 @@ fun StartBildschirm(oeffne: (String) -> Unit, funken: () -> Unit, profil: () -> 
             verticalAlignment = Alignment.CenterVertically,
         ) {
             Text("Familienfunk", fontSize = 28.sp, fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f))
-            Box(Modifier.clip(CircleShape).clickable(onClick = profil)) {
+            Box(Modifier.clip(CircleShape).clickable { launeWahl = true }) {
                 Kreis(name, Zentrale.meineFarbe, 46, id = Zentrale.meineId, laune = meineLaune)
             }
         }
         Row(Modifier.padding(horizontal = 20.dp, vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
             Box(Modifier.size(8.dp).clip(CircleShape).background(if (wlan) Gruen else Rot))
             Spacer(Modifier.width(8.dp))
-            Text(if (wlan) "Im WLAN · ohne Internet" else "Kein WLAN – Funk und Chat warten", color = Grau, fontSize = 14.sp)
+            Text(if (wlan) "Im WLAN" else "Kein WLAN – Nachrichten warten", color = Grau, fontSize = 14.sp)
         }
 
         neu?.let { n ->
@@ -174,44 +180,25 @@ fun StartBildschirm(oeffne: (String) -> Unit, funken: () -> Unit, profil: () -> 
             }
         }
 
-        // Laune
-        Row(
-            Modifier.padding(top = 10.dp).horizontalScroll(rememberScrollState()).padding(horizontal = 16.dp),
-            horizontalArrangement = Arrangement.spacedBy(6.dp),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            Text("Laune:", color = Grau, fontSize = 13.sp)
-            LAUNEN.forEach { l ->
-                val an = l == meineLaune
-                Box(
-                    Modifier.clip(RoundedCornerShape(16.dp))
-                        .background(if (an) OrangeDunkel else FlaecheHell)
-                        .border(1.dp, if (an) Orange else Color.Transparent, RoundedCornerShape(16.dp))
-                        .clickable { Zentrale.setzeLaune(if (an) "" else l) }
-                        .padding(horizontal = 10.dp, vertical = 7.dp),
-                ) { Text(if (an) l else launeEmoji(l), fontSize = 15.sp, color = if (an) Orange else Weiss) }
-            }
-        }
-
         Text(
-            "WER IST ZUHAUSE?", color = Grau, fontSize = 13.sp, fontWeight = FontWeight.SemiBold,
-            modifier = Modifier.padding(start = 20.dp, top = 14.dp, bottom = 10.dp),
+            "Wer ist da", color = Grau, fontSize = 13.sp,
+            modifier = Modifier.padding(start = 20.dp, top = 14.dp, bottom = 8.dp),
         )
         Row(
             Modifier.horizontalScroll(rememberScrollState()).padding(horizontal = 20.dp),
-            horizontalArrangement = Arrangement.spacedBy(16.dp),
+            horizontalArrangement = Arrangement.spacedBy(14.dp),
         ) {
-            personen.values.sortedBy { it.name }.forEach { p ->
+            personen.values.sortedWith(compareBy({ !it.daheim(jetzt) }, { it.name })).forEach { p ->
                 val da = p.daheim(jetzt)
                 Column(
                     horizontalAlignment = Alignment.CenterHorizontally,
-                    modifier = Modifier.width(70.dp).clickable { oeffne(p.id) },
+                    modifier = Modifier.width(58.dp).clip(RoundedCornerShape(12.dp))
+                        .combinedClickable(onClick = { oeffne(p.id) }, onLongClick = { entfernen = p }),
                 ) {
-                    Kreis(p.name, p.farbe, 58, daheim = da, gedimmt = !da, id = p.id, laune = if (da) p.laune else "")
-                    Text(p.name, fontSize = 13.sp, color = if (da) Weiss else Grau, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 4.dp))
+                    Kreis(p.name, p.farbe, 50, daheim = da, gedimmt = !da, id = p.id, laune = if (da) p.laune else "")
                     Text(
-                        if (!da) "weg" else launeText(p.laune).ifBlank { "zuhause" },
-                        fontSize = 11.sp, color = Grau, maxLines = 1,
+                        p.name, fontSize = 12.sp, color = if (da) Weiss else Grau, maxLines = 1,
+                        overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 4.dp),
                     )
                 }
             }
@@ -269,14 +256,63 @@ fun StartBildschirm(oeffne: (String) -> Unit, funken: () -> Unit, profil: () -> 
                 contentAlignment = Alignment.Center,
             ) { Text("Funken", color = Grund, fontSize = 20.sp, fontWeight = FontWeight.Bold) }
             Box(
-                Modifier.width(160.dp).height(60.dp).clip(RoundedCornerShape(30.dp))
+                Modifier.weight(1f).height(60.dp).clip(RoundedCornerShape(30.dp))
                     .background(Color(0xFF2A2410)).border(2.dp, Gelb, RoundedCornerShape(30.dp))
                     .clickable {
                         val n = Zentrale.klingeln()
                         meldung = if (n > 0) "Geklingelt bei $n" else "Gerade ist niemand zuhause"
                     },
                 contentAlignment = Alignment.Center,
-            ) { Text("Komm mal runter!", color = Gelb, fontSize = 15.sp, fontWeight = FontWeight.Bold) }
+            ) { Text("🔔 Klingeln", color = Gelb, fontSize = 18.sp, fontWeight = FontWeight.Bold) }
+        }
+    }
+
+    if (launeWahl) {
+        Dialog(onDismissRequest = { launeWahl = false }) {
+            Column(
+                Modifier.clip(RoundedCornerShape(22.dp)).background(FlaecheHell).padding(18.dp),
+                verticalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                Text("Wie ist deine Laune?", fontWeight = FontWeight.Bold, fontSize = 18.sp)
+                LAUNEN.chunked(2).forEach { reihe ->
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        reihe.forEach { l ->
+                            val an = l == meineLaune
+                            Box(
+                                Modifier.weight(1f).clip(RoundedCornerShape(14.dp))
+                                    .background(if (an) OrangeDunkel else Flaeche)
+                                    .border(1.dp, if (an) Orange else Color.Transparent, RoundedCornerShape(14.dp))
+                                    .clickable { Zentrale.setzeLaune(if (an) "" else l); launeWahl = false }
+                                    .padding(12.dp),
+                            ) { Text(l, fontSize = 15.sp, color = if (an) Orange else Weiss) }
+                        }
+                        if (reihe.size == 1) Spacer(Modifier.weight(1f))
+                    }
+                }
+                Spacer(Modifier.height(4.dp))
+                KnopfRund("Name und Foto ändern", onClick = { launeWahl = false; profil() }, modifier = Modifier.fillMaxWidth())
+            }
+        }
+    }
+
+    entfernen?.let { p ->
+        Dialog(onDismissRequest = { entfernen = null }) {
+            Column(Modifier.clip(RoundedCornerShape(22.dp)).background(FlaecheHell).padding(18.dp)) {
+                Text("${p.name} entfernen?", fontWeight = FontWeight.Bold, fontSize = 18.sp)
+                Spacer(Modifier.height(6.dp))
+                Text(
+                    "Der Chat mit dieser Person wird auch gelöscht. Ist sie wieder im WLAN, taucht sie neu auf.",
+                    color = Grau, fontSize = 14.sp,
+                )
+                Spacer(Modifier.height(14.dp))
+                Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                    KnopfRund("Abbrechen", onClick = { entfernen = null }, modifier = Modifier.weight(1f))
+                    KnopfRund(
+                        "Entfernen", hintergrund = Rot, schrift = Weiss, modifier = Modifier.weight(1f),
+                        onClick = { Zentrale.entfernePerson(p.id); entfernen = null },
+                    )
+                }
+            }
         }
     }
 }

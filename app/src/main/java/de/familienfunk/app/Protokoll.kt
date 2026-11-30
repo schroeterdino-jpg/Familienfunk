@@ -53,7 +53,7 @@ data class Ereignis(
 
 object Protokoll {
     val NACHRICHT_ARTEN = setOf("text", "foto", "emoji", "stups", "sprache")
-    val EREIGNIS_ARTEN = setOf("reaktion", "tippt", "geraeusch", "regen", "klingel", "bildbitte")
+    val EREIGNIS_ARTEN = setOf("reaktion", "tippt", "geraeusch", "regen", "klingel", "bildbitte", "anruf")
 
     fun endung(art: String) = if (art == "sprache") "wav" else "jpg"
 
