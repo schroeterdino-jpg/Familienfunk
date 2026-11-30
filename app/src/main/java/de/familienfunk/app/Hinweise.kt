@@ -74,8 +74,9 @@ object Hinweise {
         if (!darf(c)) return
         val text = when (n.art) {
             "foto" -> "hat ein Foto geschickt"
-            "emoji" -> "hat dir ein Riesen-Emoji geschickt ${n.text}"
+            "emoji" -> "hat dir ein Riesen-Emoji geschickt ${n.text.substringBefore("|")}"
             "stups" -> "stupst dich an!"
+            "sprache" -> "Sprachnachricht (${stimmeName(n.text)})"
             else -> n.text
         }
         val titel = if (n.chat == FAMILIE) "${n.vonName} in Familie" else n.vonName
@@ -111,8 +112,19 @@ object Hinweise {
         NotificationManagerCompat.from(c).notify(ID_FUNK, b.build())
     }
 
-    fun funkVorbei(c: Context) {
-        // Hinweis bleibt noch kurz stehen, damit man antworten kann; er verschwindet nach 1 Minute
+    @android.annotation.SuppressLint("MissingPermission")
+    fun klingel(c: Context, name: String) {
+        if (!darf(c)) return
+        val b = NotificationCompat.Builder(c, KANAL_NACHRICHT)
+            .setSmallIcon(R.drawable.ic_notif)
+            .setContentTitle("$name klingelt")
+            .setContentText("Komm mal runter!")
+            .setPriority(NotificationCompat.PRIORITY_HIGH)
+            .setCategory(NotificationCompat.CATEGORY_ALARM)
+            .setVisibility(NotificationCompat.VISIBILITY_PUBLIC)
+            .setAutoCancel(true)
+            .setContentIntent(oeffneApp(c, FAMILIE))
+        NotificationManagerCompat.from(c).notify(3, b.build())
     }
 
     fun ruetteln(c: Context, stark: Boolean) {

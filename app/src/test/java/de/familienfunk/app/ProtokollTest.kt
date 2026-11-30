@@ -51,4 +51,19 @@ class ProtokollTest {
         assertEquals(ton[5], p[Protokoll.KOPF + 5])
         assertNull(Protokoll.leseFunkKopf(ByteArray(20), 20))
     }
+
+    @Test fun ereignisHinUndZurueck() {
+        val e = Ereignis("reaktion", "abc", "Papa", true, "❤️", "n1")
+        val t = Protokoll.verpackeEreignis(e)
+        assertEquals("ev", Protokoll.sorte(t))
+        assertEquals(e, Protokoll.entpackeEreignis(t))
+        assertNull(Protokoll.entpackeEreignis(Protokoll.verpackeEreignis(e.copy(art = "boese"))))
+    }
+
+    @Test fun profilUndReaktionen() {
+        val p = Protokoll.entpackeProfil(Protokoll.verpackeProfil("abc", 5L, "QUJD"))!!
+        assertEquals("abc", p.id); assertEquals(5L, p.stand)
+        val n = Nachricht("n1", "familie", "abc", "Papa", "text", "Hi", 1L, null, false, false, mapOf("x" to "👍"))
+        assertEquals(n.reaktionen, Protokoll.nachrichtAusJson(Protokoll.nachrichtZuJson(n)).reaktionen)
+    }
 }

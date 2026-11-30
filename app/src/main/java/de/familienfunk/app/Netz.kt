@@ -58,7 +58,10 @@ class Netz {
             s.broadcast = true
             var runde = 0
             while (true) {
-                val daten = Protokoll.signal(Zentrale.meineId, Zentrale.meinName.value, Zentrale.meineFarbe)
+                val daten = Protokoll.signal(
+                    Zentrale.meineId, Zentrale.meinName.value, Zentrale.meineFarbe,
+                    Zentrale.laune.value, Zentrale.meinBild.value,
+                )
                     .toByteArray()
                 for (a in rundrufAdressen(wifi)) {
                     try { s.send(DatagramPacket(daten, daten.size, a, PORT_SIGNAL)) } catch (_: Exception) {}
@@ -103,8 +106,7 @@ class Netz {
             it.soTimeout = 30_000
             val leser = BufferedReader(InputStreamReader(it.getInputStream(), Charsets.UTF_8))
             val zeile = leser.readLine() ?: return
-            val e = Protokoll.entpacke(zeile)
-            if (e != null) Zentrale.empfangen(e)
+            Zentrale.post(zeile)
             val w = OutputStreamWriter(it.getOutputStream(), Charsets.UTF_8)
             // Auch Unlesbares bestätigen, sonst versucht es der Absender ewig
             w.write("OK\n"); w.flush()
